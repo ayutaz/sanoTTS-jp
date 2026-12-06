@@ -100,6 +100,7 @@ make -C csrc line && make -C csrc fft && make -C csrc erf   # C コアの軽い�
 make -C csrc range                                  # 出力範囲つきカーネル（S9）が全域版と bit 一致
 make -C csrc dur                                    # MEM-7 duration net の窓分割（K 不変 / 陽性対照 3 本）
 make -C csrc pullptr                                # MEM-8 pull_ptr がコピー版と同じ列を出すか（陽性対照つき）
+make -C csrc split                                  # 長文分割（D-070）の区切り規則と手順 G-SP1〜3（陽性対照つき）
 uv run python scripts/build_arduino_lib.py --self-test   # Arduino ライブラリの生成器（陽性対照 7 件）
 uv run python scripts/build_arduino_lib.py --check       # G-AR1 生成物が csrc の逐語か
 ```
@@ -207,6 +208,7 @@ make -C csrc line && make -C csrc fft && make -C csrc erf   # cheap C-core gates
 make -C csrc range                                  # range-limited kernels (S9) match the full-range ones bit for bit
 make -C csrc dur                                    # MEM-7 windowed duration net (K-invariant; 3 positive controls)
 make -C csrc pullptr                                # MEM-8 pull_ptr emits the same stream as the copying version
+make -C csrc split                                  # long-text splitting (D-070): split rules and procedure G-SP1..3 (positive controls)
 ```
 
 Two families of gates are **not** in `make -C csrc all-test` because they need external

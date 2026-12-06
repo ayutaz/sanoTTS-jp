@@ -24,7 +24,7 @@
 #   ⚠️ この 6 つは 2026-09-03 に k2 / k4 / k4b / k5 / k6 / k7 から改名した
 #      （工程番号ではなく中身で呼ぶ）。旧名は残していない。
 #   make g2p-corpus  同・コーパス全行（data/splits/corpus_*.tsv が要る）
-#   make all-test  test + stream + fft + int8 + int8-golden + int8-e2e + arena + g2p + pad + line + erf + range
+#   make all-test  test + stream + fft + int8 + int8-golden + int8-e2e + arena + g2p + pad + line + split + erf + range
 #
 # ⚠️ **jdict は all-test に入れていない。** 辞書（pyopenjtalk / piper-plus）と
 #    数 MB の生成ベクタが要るので、g2p-corpus と同じ扱いにしてある。
