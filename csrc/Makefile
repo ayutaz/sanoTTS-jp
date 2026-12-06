@@ -24,7 +24,7 @@
 #   ⚠️ この 6 つは 2026-09-03 に k2 / k4 / k4b / k5 / k6 / k7 から改名した
 #      （工程番号ではなく中身で呼ぶ）。旧名は残していない。
 #   make g2p-corpus  同・コーパス全行（data/splits/corpus_*.tsv が要る）
-#   make all-test  test + stream + fft + int8 + int8-golden + int8-e2e + arena + g2p + pad + line + erf + range
+#   make all-test  test + stream + fft + int8 + int8-golden + int8-e2e + arena + g2p + pad + line + split + arduino-split + erf + range
 #
 # ⚠️ **jdict は all-test に入れていない。** 辞書（pyopenjtalk / piper-plus）と
 #    数 MB の生成ベクタが要るので、g2p-corpus と同じ扱いにしてある。
@@ -159,6 +159,30 @@ g2p_test: g2p_test.c g2p.c g2p.h g2p_table.h
 line_test: line_test.c line.c line.h g2p.c g2p.h g2p_table.h
 	$(CC) $(CFLAGS) $(CFLAGS_EXTRA) -o $@ line_test.c line.c g2p.c
 
+# --- 長文の区切り（D-070）------------------------------------------------------
+# ⚠️ **文字列だけを見る**（辞書もコーパスも要らない）ので all-test と CI で回る。
+#    ベクタが空虚でないことは split_test.c 自身が陽性対照（naive_next）で検査する。
+split_test: split_test.c split.c split.h
+	$(CC) $(CFLAGS) $(CFLAGS_EXTRA) -o $@ split_test.c split.c
+
+# G-SP5: Arduino ライブラリの長文の経路（D-070）。`arduino/src/SanoTTS.cpp` を**そのまま**ホストで
+# コンパイルし、重み・stream・辞書・漢字 G2P だけ偽物にする（かなの G2P と区切りは本物）。
+# ⚠️ `arduino/src/core/` は生成物（git 管理外）なので使わず、`core/*.h` を csrc と esp32/main の
+#    実物へのシンボリックリンクで組む（build_arduino_lib.py の生成物と中身は同じ = G-AR1）。
+CXX ?= c++
+ARDUINO_SPLIT_INC := arduino_split_inc
+ARDUINO_SPLIT_HDRS := saanotts.h saanotts_stream.h g2p.h g2p_table.h split.h jdict.h
+ARDUINO_SPLIT_ESP  := saan_pcm.h saan_model.h saan_dict.h saan_kanji.h
+arduino_split_test: arduino_split_test.cpp ../arduino/src/SanoTTS.cpp ../arduino/src/SanoTTS.h g2p.c split.c split.h
+	rm -rf $(ARDUINO_SPLIT_INC) && mkdir -p $(ARDUINO_SPLIT_INC)/core
+	for h in $(ARDUINO_SPLIT_HDRS); do ln -s ../../$$h $(ARDUINO_SPLIT_INC)/core/$$h; done
+	for h in $(ARDUINO_SPLIT_ESP); do ln -s ../../../esp32/main/$$h $(ARDUINO_SPLIT_INC)/core/$$h; done
+	$(CC) $(CFLAGS) -c g2p.c -o $(ARDUINO_SPLIT_INC)/g2p.o
+	$(CC) $(CFLAGS) -c split.c -o $(ARDUINO_SPLIT_INC)/split.o
+	$(CXX) -std=c++11 -O2 -Wall -Wextra -DSANOTTS_ENABLE_KANJI=1 -DSANOTTS_NO_VOICE_LIB=1 \
+	    -I$(ARDUINO_SPLIT_INC) -I../arduino/src -I. -I../esp32/main -o $@ \
+	    arduino_split_test.cpp ../arduino/src/SanoTTS.cpp $(ARDUINO_SPLIT_INC)/g2p.o $(ARDUINO_SPLIT_INC)/split.o
+
 # 経路判定（K-B）をホストから駆動する棒。**受け入れゲートではない** —
 # ゲートは `make line` の G11。これは kb_route_parity.py がホスト判定と
 # 突き合わせるための入出力で、端末が実際に走らせるコードをそのまま動かす。
@@ -185,7 +209,7 @@ g2p_vectors_corpus.bin:
 	    --out csrc/g2p_vectors_corpus.bin --manifest csrc/g2p_vectors_corpus.json
 
 .PHONY: test golden stream fft int8 int8-golden int8-e2e int8-e2e-a8 lanes pad arena run-bench g2p g2p-corpus jdict-hard \
-        line range qeos all-test clean
+        line split arduino-split range qeos all-test clean
 # ⚠️ **`golden` は `test` の別名。** README / リリースノート v0.2.0 / .github/workflows/README.md が
 #    `make -C csrc golden` と書いているのに、そのターゲットが**存在しなかった**
 #    （配布済みの手順書にも入っている）。名前としても `golden`（ゴールデンテスト）の方が
@@ -367,6 +391,13 @@ g2p: g2p_test g2p_vectors.bin
 line: line_test
 	./line_test
 
+# 長文の区切り（D-070）。**入力ファイルを要らないので all-test に入れる**
+split: split_test
+	./split_test
+
+arduino-split: arduino_split_test
+	./arduino_split_test
+
 # コーパス全行。`data/splits/corpus_*.tsv` を要求するので **all-test には入れない**
 # （クリーン clone では走らない。`test`/`stream`/`arena` が student.bin を要るのと同じ理由）。
 g2p-corpus: g2p_test g2p_vectors_corpus.bin
@@ -400,7 +431,7 @@ dur: dur_test_k8 dur_test_k128 dur_test_k1024 dur_test_a8_k8 dur_test_a8_k128 du
 	@echo ""
 	./dur_test_a8_k1024 student_i8.bin golden_i8.bin
 
-all-test: test stream fft int8 int8-golden int8-e2e arena g2p pad line erf range jdict-hard qeos dur pullptr
+all-test: test stream fft int8 int8-golden int8-e2e arena g2p pad line split arduino-split erf range jdict-hard qeos dur pullptr
 
 clean:
 	rm -f golden_test stream_test stream_test_a8 fft_test int8_test int8_e2e_test bench arena_stress jdict_test accent_test \
@@ -408,10 +439,10 @@ clean:
 	      pullptr_test pullptr_test_a8 \
 	      erf_test erf_test_linear erf_test_clamp prof_test range_test \
 	      jdict_hard_test jdict_hard_test_weak jdict_hard_test_asan jdict_hard_test_asan_weak jdict_asan*.log \
-	      g2p_test line_test route_tool njd_rules_test njd_rules_stderr.log oj_heap_test oj_heap_stderr.log kanji_e2e_test kanji_e2e_stderr.log label_ids_test label_ids_stderr.log \
+	      g2p_test line_test split_test arduino_split_test route_tool njd_rules_test njd_rules_stderr.log oj_heap_test oj_heap_stderr.log kanji_e2e_test kanji_e2e_stderr.log label_ids_test label_ids_stderr.log \
 	      oj_labels*.txt oj_heap_ctrl oj_worst.bin oj_worst_texts.txt *.o openjtalk/*.o
 	rm -f *vectors*.bin
-	rm -rf oj_heap_ctrl_src *.dSYM
+	rm -rf oj_heap_ctrl_src *.dSYM arduino_split_inc
 
 
 # ---------------------------------------------------------------- K-2

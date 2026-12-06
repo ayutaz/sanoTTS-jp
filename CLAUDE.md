@@ -340,6 +340,10 @@ make -C csrc dur                                   # **MEM-7** duration net の�
 make -C csrc pullptr                               # **MEM-8** pull_ptr がコピー版と同じ列を出すか（G-PP1〜3）
 make -C csrc range                                 # **S9（T2）の範囲版カーネル**が [0,T) 版と bit 一致か
                                                    #   （陽性対照つき。all-test に入っている）
+make -C csrc split                                 # **長文分割**（D-070）の区切り規則と手順（G-SP1〜3。陽性対照つき）
+make -C csrc arduino-split                         # **G-SP5** Arduino の SanoTTS.cpp が長文を辞書経路だけで区切るか（ホスト）
+bash scripts/check_split_qemu.sh                   # **G-SP4** 長文分割が漢字ファームで効いているか（QEMU。M-151）
+                                                   #   ⚠️ **CI では回らない**（ESP-IDF + QEMU + 辞書が要る）
 uv run --no-project python scripts/test_blob_to_header.py   # blob → .rodata ヘッダ（fp32 拒否の陽性対照。A-2）
 bash scripts/check_esp32_template.sh               # esp32/ 雛形をホストで検査（12 節。**§10 = arena ≥ 漢字経路
                                                    #   の作業領域（SAAN_KANJI_WORKBYTES）。陽性対照つき**。
@@ -355,7 +359,7 @@ bash scripts/check_arduino_qemu.sh                 # ⭐ G-AR4 PCM が ESP-IDF �
 
 make -C csrc all-test                              # C99 コア全ゲート（golden / stream / fft /
                                                    #   int8 / int8-golden / int8-e2e / arena /
-                                                   #   g2p / pad / line / erf / **range** / **qeos** / **dur** / **pullptr**）
+                                                   #   g2p / pad / line / erf / **range** / **qeos** / **dur** / **pullptr** / **split** / **arduino-split**）
                                                    #   ⚠️ stream は **held-out 24 文 × 3 レーン**を見る
 ```
 
@@ -621,7 +625,7 @@ VoiceMOS Challenge 2022 の main track = BVCC（英語）/ OOD track = BC2019（
 | テスト | `bash scripts/check_dict_integrity.sh` | **G34 = 辞書の SHA-256 検査**（[D-063](docs/decisions.md#d-063) / [M-134](docs/measurements.md#m-134)）。ビルドして QEMU で 2 回起動する: A) 正しい辞書 → 一致して漢字経路が生きる / **B) flash の dict 領域を 1 ビット反転 → 不一致を検出し、漢字経路だけ無効にしてかな専用で続く**（起動は止まらない）。⚠️ **真ん中を壊すこと** — 先頭だと `jdict_open` のマジック検査に先に引っかかり、**SHA-256 を試験していない**。⚠️ **ビルドログを見てはいけない** — `message(STATUS)` は再構成時しか出ないので**増分ビルドで必ず落ちる**（実際に踏んだ）。見るのは `compile_commands.json`。⚠️ ESP-IDF + QEMU + 辞書が要るので **CI では回らない** |
 | テスト | `scripts/check_dict_blob.py` | blob の自己整合と manifest の照合（**陽性対照 5 種を内蔵**） |
 | テスト | `scripts/check_partitions.py --file <csv>` | パーティション表（8 MB / 16 MB の両方）|
-| テスト | `scripts/build_measurements_index.py --check` | **`measurements.md` の索引（150 件）が見出しと一致するか**。⚠️ **索引は手で書かない** — 節は測るたびに増えるので、手書きは**必ず古くなる**（[C-042](docs/decisions.md#c-042) と同じ形）。**生成物なので検査できる。** CI で回る |
+| テスト | `scripts/build_measurements_index.py --check` | **`measurements.md` の索引（151 件）が見出しと一致するか**。⚠️ **索引は手で書かない** — 節は測るたびに増えるので、手書きは**必ず古くなる**（[C-042](docs/decisions.md#c-042) と同じ形）。**生成物なので検査できる。** CI で回る |
 | テスト | `scripts/check_doc_counters.py` | **索引の M/D/C 番号 + 引用アンカー**。⚠️ 番号は書いた瞬間から古くなる（C-042）。⚠️ **番号が「ずれる」と「入れ替わる」は別の壊れ方**で、後者は主張と番号の対応を見ないと捕まらない（C-052） |
 | テスト | `scripts/check_doc_links.py` | **md の相対リンクが実在するか** + **番号リンクのラベルとアンカーが一致するか**（`[C-085](#c-083)` を捕まえる。**陽性対照 2 本**）。⚠️ **番号の一括置換でラベルだけ動く形は、2026-09-10 までどのゲートにも掛からなかった**（C-064 の 3 度目で 4 件出た = C-085）。⚠️ **外部 URL は見ない**。⚠️ **アンカーが実在するかは見ない**（食い違いだけ）。⚠️ **同一ファイル内の `#anchor` の実在も見ない**（C-057 の壊れたリンクはこれで見逃されていた）。⚠️ **リンクになっていない素の引用**（`C-082 の入口`）は見えない。⚠️ **リンク先が git 管理外**でも、手元にファイルが在れば通る（新規 clone の CI でだけ落ちる） |
 | テスト | `scripts/test_corpus_license.py` | **蒸留テキストのライセンス判定**（G-L1a。D-054）。許可 7 / 拒否 9 / **未知 5**。⚠️ **完全一致で判定する**（`cv/` の前方一致だと europarl 由来が自動で通る = C-029）。⚠️ **表しか見ない** — 判定が実際に呼ばれたかは G-L1b が見る |
@@ -633,6 +637,9 @@ VoiceMOS Challenge 2022 の main track = BVCC（英語）/ OOD track = BC2019（
 | テスト | `make -C csrc prof` | 段別プロファイラ（回数・要素数）。ゲートは **`--expect-no-lookup`**（pull 中のテンソル検索 0 回。S1）と **`--expect-steps 54` / `--expect-gelu 12544` / `--expect-dw 21280` / `--expect-mac-le 4200628` / `--expect-token 4`**（T1〜T3 で減った量を実測値そのままで固定してある。増える変更はここで止まる）。⚠️ **ホストの時間は実機の内訳ではない**（C-055） |
 | テスト | `make -C csrc dur` | ⭐ **MEM-7 = duration net の窓分割**（[M-144](docs/measurements.md#m-144) / [D-067](docs/decisions.md#d-067)）。**G-DUR1** `K` を 1〜4096 と振って `log_d` が bit 一致（**K ≥ n_ids なら 1 窓 = 一括版と同じ形**）/ **G-DUR2** 陽性対照 3 本が落ちる（ハロー 11 / c1 のゼロクリア無し / 残差後のゼロクリア無し）/ **G-DUR3** 本番が `_ex` の既定引数と一致 / **G-DUR4** `saan_stream_arena_peak(n)` が**実測の `a.peak`** と一致（6 点 × 2 レーン = [C-102](docs/decisions.md#c-102)）/ **G-DUR5** ハローを 13 / 24 に**増やしても変わらない** = 12 が必要十分 / **G-DUR6** D-029 の予算（`peak_used` + FFT stack 4,224 B < 200 KB）。⚠️ **`stream_test` の G1 から移した** — あちらは held-out コーパスが要って**手元も CI も回らず、`--g1-kb` の上書きが 2 回続けて落ちる値だったのに誰も踏まなかった**（[C-106](docs/decisions.md#c-106)）。⚠️ **PCM の checksum では守れない** — `log_d` は exp → round → clip[1,80] を通るので、窓の取り方を間違えても `d_hat` が変わらない文が多い（ハロー 11 で max\|Δ\| 0.005）。⚠️ **テストの中に一括版の写しを置いてはいけない**（[C-103](docs/decisions.md#c-103)。FMA 契約が翻訳単位で違って 1 ulp ずれ、「窓分割で値が変わった」と読める）。⚠️ **K を 8 / 128 / 1024 でビルドして 2 レーン = 6 回**走らせる。CI で回る |
 | テスト | `make -C csrc pullptr` | ⭐ **MEM-8 = `saan_stream_pull_ptr`**（[M-145](docs/measurements.md#m-145) / [D-068](docs/decisions.md#d-068)）。出力チャンクの写し先 **8,192 B**（`g_chunk`）を消すために、`obuf` の中を指して返す形を足した。詰め直しを**次の呼び出しまで遅らせる**ので、間違えると**同じフレームを 2 回出す / 1 回飛ばす** — ⚠️ **どちらも「音は出る」形**。**G-PP1** 全サンプル列がコピー版と bit 一致（n_ids 6 点 × 2 レーン）/ **G-PP2** `emitted` と pull 回数も一致 / **G-PP3 陽性対照** 「返ったポインタは次の呼び出しまで有効」という警告が**空虚でないこと**（次の呼び出しで中身が動くこと）を確かめる。⚠️ **保持する呼び出し側はコピー版を使う**（wasm とホストのゲートはそちら）。CI で回る |
+| テスト | `make -C csrc split` | **長文分割**（[D-070](docs/decisions.md#d-070) / [M-151](docs/measurements.md#m-151)）。**G-SP1** 区切り規則のベクタ 14 本（`.` は小数点なので切らない / 疑問 EOS と閉じ括弧は前の区間に付く）/ **G-SP2** 乱数 10,000 件で性質 / **G-SP3** `saan_split_say` の手順 13 通りを**呼び出しの列ごと**比べる（全か無か = 1 区間でも駄目なら `speak` を 1 回も呼ばない / 記号だけの長文 = 区間 0 個を「喋った」にしない）。**陽性対照**: 素朴な実装が名指しした 9 本でちょうど落ちる。`all-test` と CI に入っている |
+| テスト | `make -C csrc arduino-split` | **G-SP5**（[M-151](docs/measurements.md#m-151) §1）。**Arduino の `SanoTTS.cpp` をそのままホストでコンパイル**し、重み・stream・辞書・漢字 G2P だけ偽物にする（かなの G2P と区切りは本物）。見るのは**区間ごとの経路と合成の回数**: 長文は全区間が漢字 G2P を通る（`ありがとう` のように**単独ならかな経路になる区間も**）/ 350 ids を超えるかな中間表現は区切らずに断る。⚠️ **最終レビューで見つかった**（区間ごとに経路判定し直していた）。前提 4 件が崩れたら以降を走らせない。⚠️ **本物の辞書と音は見ない**。`all-test` と CI に入っている |
+| テスト | `bash scripts/check_split_qemu.sh` | **G-SP4**（QEMU）。上限内の 1 文・2 文は区切らず checksum が**変更前のファームと一致**（基準値は**スクリプトに定数**。⚠️ **今のツリーから採ると空虚に通る**ので `--baseline` は消した。陽性対照: 1 bit 変えると B が落ちる）/ 3 文は 3 区間に分かれ**各区間の PCM が単独で打った文と bit 一致** / 2 文目だけ長い入力は「区間 2/3」と名指しして**何も鳴らさない**。⚠️ **「何も鳴らさない」単独は空虚**（変更前のファームも長文は全部断るので通る）。⚠️ **QEMU のつなぎ目の ms とアンダーランは使えない** — 実機の合格条件（つなぎ目 ≤ 0.8 s / 区間内 UR 0）は**未測定**。ESP-IDF + QEMU + 辞書が要るので **CI では回らない** |
 | テスト | `make -C csrc range` | **S9（T2）の範囲版カーネル**が `[0,T)` 版とランダム形状で bit 一致するか（**陽性対照つき**: 1 列ずらすと必ず落ちる）。`all-test` に入っている |
 | テスト | `make -C csrc matrixc` | **`matrixc`（行・列クラスタ + 代表行列）**の C リーダが生 int16 と**全 1,896,129 要素**で一致するか（M-106 §10）。⚠️ **陽性対照が 2 本要る** — 代表行列（`lo`）を壊す G-C4 だけでは**写像（`rmap`）を読み違えていても通る**。⚠️ 辞書と scikit-learn が要るので `all-test` の外 |
 | テスト | `make -C csrc rec5` | **`rec5`（5 B レコード）**の C リーダが 9 B 版と**全エントリで一致**するか（M-108）。`jdict_entry_conn` と `jdict_entry_feature`（**`pool_offset` も覆う**）を突き合わせる。⚠️ **陽性対照に class2 の幅を使わない** — 動作点によって 1,348〜2,097 と幅があり、**11 bit に狭めても 2,048 を超えない動作点では 1 bit も変わらない**。⚠️ 辞書が要るので `all-test` の外（**ホスト側の `scripts/test_rec5.py` は CI で回る**） |

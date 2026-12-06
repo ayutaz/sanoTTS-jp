@@ -133,8 +133,8 @@ URL が開くのはマージ後。
 | — | [`getting-started.md`](getting-started.md) | **外の人向けの使い方**（A〜E の 5 つの入口）。README から切り出した | 手順が変わったとき |
 | — | [`support-matrix.md`](support-matrix.md) | **どこまで動くか / 板ごとの対応 / 辞書の大きさと精度**。⚠️ 「✅ 実機」と「⚠️ 第三者の実機」を分けてある | 実機の報告が来たとき |
 | — | [`downloads.md`](downloads.md) | **リリース資産の一覧**。⚠️ **ここに名前を書くと `check_release_assets.py` が実在を CI で検査する** | リリースのたび |
-| 1 | [`decisions.md`](decisions.md) | 意思決定の記録 D-001〜D-069（✅ **D-049 の欠番は 2026-09-11 に埋めた** = RTF の分母）と**訂正履歴 C-001〜C-110** | 決定のたび |
-| 2 | [`measurements.md`](measurements.md) | **実測値の一次ソース** M-1〜M-150。全数値に再現コマンド付き | 実測のたび |
+| 1 | [`decisions.md`](decisions.md) | 意思決定の記録 D-001〜D-070（✅ **D-049 の欠番は 2026-09-11 に埋めた** = RTF の分母）と**訂正履歴 C-001〜C-110** | 決定のたび |
+| 2 | [`measurements.md`](measurements.md) | **実測値の一次ソース** M-1〜M-151。全数値に再現コマンド付き | 実測のたび |
 | 2.5 | [`upstream-sanotts.md`](upstream-sanotts.md) | **公式実装 `Ampixa/sanoTTS` から得た事実**（GPL-3.0）。⚠️ すべて**上流の申告値で未再現**。ソースコードは読まない | 上流を見たとき |
 
 **数値が食い違ったら [`measurements.md`](measurements.md) が正**。
@@ -570,8 +570,8 @@ sanoTTS-jp/
 ├── CLAUDE.md                              運用ルール（実装前に読む）
 ├── docs/
 │   ├── README.md                          このファイル
-│   ├── decisions.md                       決定記録 D-001〜D-069（**D-049 も埋まった**）+ 訂正履歴 C-001〜C-110
-│   ├── measurements.md                    実測値の一次ソース M-1〜M-150
+│   ├── decisions.md                       決定記録 D-001〜D-070（**D-049 も埋まった**）+ 訂正履歴 C-001〜C-110
+│   ├── measurements.md                    実測値の一次ソース M-1〜M-151
 │   ├── upstream-sanotts.md                公式実装から得た事実（⚠️ 上流申告値・未再現）
 │   │                                     ⚠️ **`v1.0.0.md` はまだリリースしていない**（[D-059](decisions.md#d-059)）。
 │   │                                     **タグの打ち方と「打った後にやること」もそこに書いてある**
@@ -716,6 +716,8 @@ sanoTTS-jp/
     │                                       **CI で回る**
     ├── check_arduino_qemu.sh               ⭐ **G-AR4: Arduino ビルドの PCM が ESP-IDF ビルドと bit 一致するか**。
     │                                       ⚠️ **CI で回らない**（ESP-IDF + QEMU が要る）
+    ├── check_split_qemu.sh                 **G-SP4: 長文分割（D-070 / M-151）が漢字ファームで効いているか**（QEMU。陽性対照つき）。
+    │                                       ⚠️ **CI で回らない**（ESP-IDF + QEMU + 辞書 13.7 MB が要る）
     ├── b4_device_parity.py                CPU/GPU のラベル一致検証（★ 本番前のゲート）
     ├── b4_length_hist.py                  長さ分布と符号化の関係式
     ├── b5_teacher_baseline.py / b5_measure_mos.py / b5_scoreq_baseline.py
@@ -777,7 +779,7 @@ uv run python scripts/k1/k0_verify_dict.py       # 使う辞書が D-042 の凍�
 uv run python scripts/export_c_weights.py --ckpt runs/v4/stage4.pt   # ⚠️ 配布中は v4
 make -C csrc all-test                            # golden / stream（held-out 24 文 × 3 レーン）/ fft /
                                                  #   int8 / int8-golden / int8-e2e / arena /
-                                                 #   g2p / pad / line / erf / range / qeos
+                                                 #   g2p / pad / line / erf / range / qeos / split / arduino-split
 make -C csrc prof                                # 段別プロファイラ + --expect-* ゲート（S1 / T1〜T3）
 make -C csrc kb-parity                           # 経路の 3 値判定がホストと一致するか（K-B）
 bash scripts/check_esp32_template.sh             # esp32/ 雛形をホストで検査（**12 節**。§10 = arena の余白 /
@@ -786,6 +788,10 @@ bash scripts/check_dict_integrity.sh             # **G34** 辞書の SHA-256 検
                                                  #   ⚠️ **ESP-IDF + QEMU + 辞書 13.7 MB が要る**（CI では回らない）。
                                                  #   陽性対照: flash の dict を **1 ビット反転**すると
                                                  #   漢字経路だけが無効になり、**かな専用で起動が続く**
+make -C csrc split                               # 長文分割（D-070）の区切り規則と手順（G-SP1〜3。陽性対照つき）
+make -C csrc arduino-split                       # G-SP5 Arduino の SanoTTS.cpp が長文を辞書経路だけで区切るか
+bash scripts/check_split_qemu.sh                 # **G-SP4** 長文分割が漢字ファームで効いているか（M-151）。
+                                                 #   ⚠️ **ESP-IDF + QEMU + 辞書 13.7 MB が要る**（CI では回らない）
 ```
 
 ⚠️ **`make prof` のホストの時間は実機の内訳ではない**（C-055）。速度の判断は
