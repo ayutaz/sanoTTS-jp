@@ -149,10 +149,12 @@ saan_split_status saan_split_say(const char *text, size_t nbytes, int32_t max_id
         const saan_split_next_status st = saan_split_next(text, nbytes, &pos, &s, &eb);
         if (st == SAAN_SPLIT_END) break;
         if (st != SAAN_SPLIT_OK) { res->bad_code = (int)eb; return SAAN_SPLIT_ERR_UTF8; }
-        if (ns >= SAAN_SPLIT_MAX_SPANS) return SAAN_SPLIT_ERR_SPANS;
+        if (ns >= SAAN_SPLIT_MAX_SPANS) { res->n_spans = SAAN_SPLIT_MAX_SPANS + 1; return SAAN_SPLIT_ERR_SPANS; }
         sp[ns++] = s;
     }
     res->n_spans = ns;
+    /* 中身の無い文（空白と記号だけ）は区間が 0 個になる。**何も鳴らさずに「喋った」と返さない** */
+    if (ns == 0) return SAAN_SPLIT_ERR_SPANS;
     /* ... 全区間を検査する（1 区間でも駄目なら何も喋らない） */
     for (int32_t k = 0; k < ns; ++k) {
         int32_t nk = 0;
@@ -183,7 +185,7 @@ const char *saan_split_strerror(saan_split_status s) {
     case SAAN_SPLIT_ERR_UTF8:    return "不正な UTF-8";
     case SAAN_SPLIT_ERR_TO_IDS:  return "読みに変換できない";
     case SAAN_SPLIT_ERR_SEGMENT: return "区切ったうちの 1 区間が長すぎるか読めない（何も喋っていない）";
-    case SAAN_SPLIT_ERR_SPANS:   return "区間が多すぎる（何も喋っていない）";
+    case SAAN_SPLIT_ERR_SPANS:   return "区間が 0 個か多すぎる（中身が無いか 65 区間以上。何も喋っていない）";
     case SAAN_SPLIT_ERR_SPEAK:   return "合成か再生が途中で失敗した";
     }
     return "不明";

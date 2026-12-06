@@ -158,7 +158,28 @@ int SanoTTS::toIdsCode(const char* text, size_t nbytes, int32_t* nIds) {
         return 0;
     }
 
-    if (route == SAAN_G2P_ROUTE_DICT) {
+    if (route == SAAN_G2P_ROUTE_DICT) return dictIdsCode(text, nbytes, nIds);
+
+    m_err = (why == SAAN_G2P_ERR_UTF8)
+        ? "不正な UTF-8。端末は UTF-8 しか受けない"
+        : "かな中間表現として読めないのに中間表現の記号（[ ] # ° _ ^ $ ?）が混じっている";
+    return -6;
+}
+
+/* 辞書経路（漢字 G2P）だけで読む。**経路判定はしない** — 長文を区切るときは、全体を 1 回だけ
+ * 判定して辞書経路なら**全区間をここに通す**（ESP-IDF の main.c と同じ。D-070）。区間ごとに
+ * 判定し直すと、`ありがとう` のような区間だけかな経路に落ちてアクセントが消える。 */
+int SanoTTS::dictIdsCode(const char* text, size_t nbytes, int32_t* nIds) {
+    *nIds = 0;
+    if (nbytes == 0) {
+        m_err = "空の区間";
+        return -1;
+    }
+    if (nbytes > SANOTTS_MAX_INPUT_BYTES) {
+        m_err = "入力が長すぎる（SANOTTS_MAX_INPUT_BYTES を超えた）。短く区切ること";
+        return SAAN_SPLIT_CB_TOO_LONG;
+    }
+    {
 #if SANOTTS_ENABLE_KANJI
         if (!m_kanjiReady) {
             m_err = "辞書が開けていないので漢字・カタカナ・句読点は読めない"
@@ -180,17 +201,13 @@ int SanoTTS::toIdsCode(const char* text, size_t nbytes, int32_t* nIds) {
         }
         return 0;
 #else
+        (void)text;
         /* ⚠️ **喋らずに理由を出す。** かな経路に無理やり通すと読めない文字が黙って落ちる。 */
         m_err = "この構成は辞書を持たないので漢字・カタカナ・句読点は扱えない"
                 "（SANOTTS_ENABLE_KANJI=1 でビルドすること）";
         return -5;
 #endif
     }
-
-    m_err = (why == SAAN_G2P_ERR_UTF8)
-        ? "不正な UTF-8。端末は UTF-8 しか受けない"
-        : "かな中間表現として読めないのに中間表現の記号（[ ] # ° _ ^ $ ?）が混じっている";
-    return -6;
 }
 
 /* --- 1 発話ぶんの stream を開く（arena の二重防御つき）--------------------- */
@@ -224,7 +241,7 @@ bool SanoTTS::openStream(int32_t nIds) {
  * ⚠️ `checksum()` / `samples()` は**最後の区間ぶん**になる（区間ごとに saan_pcm_reset するため）。 */
 int SanoTTS::splitToIds(void* ctx, const char* seg, size_t len, int32_t* nIds) {
     SanoTTS* self = static_cast<SanoTTS*>(ctx);
-    const int r = self->toIdsCode(seg, len, nIds);
+    const int r = self->dictIdsCode(seg, len, nIds);
     if (r == 0) self->m_nIds = *nIds;
     return r;
 }
@@ -238,6 +255,18 @@ int SanoTTS::splitSay(void* ctx, int32_t, int32_t) {
 }
 
 bool SanoTTS::runSplit(const char* text, size_t nbytes, SplitSpeakFn speak) {
+    /* ⚠️ **区切るのは辞書経路の文だけ。** かな中間表現・拒否・空行は今どおり 1 回で読み、
+     *    350 ids を超えれば openStream が断る（かな経路は変えない。D-070）。 */
+    saan_g2p_status why = SAAN_G2P_OK;
+    int32_t err_byte = -1;
+    if (nbytes == 0 || text == NULL ||
+        saan_g2p_classify(text, nbytes, &why, &err_byte) != SAAN_G2P_ROUTE_DICT) {
+        int32_t n = 0;
+        if (toIdsCode(text, nbytes, &n) != 0) return false;   /* m_err は toIdsCode が書いた */
+        m_nIds = n;
+        return speak(this, 0, 1) == 0;
+    }
+
     saan_split_result r;
     const saan_split_status s =
         saan_split_say(text, nbytes, kMaxIds, &SanoTTS::splitToIds, speak, this, &r);

@@ -287,10 +287,16 @@ static const case3 C3[] = {
     {"speak_fails", W3, 350, 17, NULL, 0, 1, SAAN_SPLIT_ERR_SPEAK, 3, 1, -9, "い。",
      {"ids:" W3, "ids:あ。", "ids:い。", "ids:う。",
       "ids:あ。", "speak:0/3", "ids:い。", "speak:1/3", NULL}},
-    {"too_many_spans", M65, 350, 10, NULL, 0, -1, SAAN_SPLIT_ERR_SPANS, 0, -1, 0, NULL,
+    {"too_many_spans", M65, 350, 10, NULL, 0, -1, SAAN_SPLIT_ERR_SPANS, 65, -1, 0, NULL,
      {"ids:" M65, NULL}},
     {"bad_utf8", "あ。\xffい。", 350, 3, NULL, 0, -1, SAAN_SPLIT_ERR_UTF8, 0, -1, 0, NULL,
      {"ids:あ。\xffい。", NULL}},
+    /* 中身の無い文（記号だけ）が長すぎる → 区間 0 個。**何も鳴らさずに「喋った」と返してはいけない** */
+    {"no_content", "。。。。。。", 350, 5, NULL, 0, -1, SAAN_SPLIT_ERR_SPANS, 0, -1, 0, NULL,
+     {"ids:。。。。。。", NULL}},
+    /* 上限内のまま 1 回目の speak が失敗（Task 2 の Ruling） */
+    {"whole_speak_fails", "あ。い。", 350, 0, NULL, 0, 0, SAAN_SPLIT_ERR_SPEAK, 1, 0, -9, "あ。い。",
+     {"ids:あ。い。", "speak:0/1", NULL}},
 };
 #define N3 ((int)(sizeof C3 / sizeof C3[0]))
 

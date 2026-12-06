@@ -63,7 +63,8 @@ typedef enum {
     SAAN_SPLIT_ERR_UTF8 = -1,      /* 区切る途中で不正な UTF-8。何も喋っていない */
     SAAN_SPLIT_ERR_TO_IDS = -2,    /* 全体が長さ以外で失敗。bad_code にそのコード */
     SAAN_SPLIT_ERR_SEGMENT = -3,   /* 区間 bad_index が変換できない / 上限超え。何も喋っていない */
-    SAAN_SPLIT_ERR_SPANS = -4,     /* 区間が SAAN_SPLIT_MAX_SPANS を超えた。何も喋っていない */
+    SAAN_SPLIT_ERR_SPANS = -4,     /* 区間が 0 個（中身が無い。n_spans = 0）か SAAN_SPLIT_MAX_SPANS を超えた
+                                      （n_spans = MAX + 1）。何も喋っていない */
     SAAN_SPLIT_ERR_SPEAK = -5      /* 区間 bad_index の speak が失敗。それより前は喋った */
 } saan_split_status;
 

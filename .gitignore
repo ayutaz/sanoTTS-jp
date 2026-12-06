@@ -90,6 +90,8 @@ __pycache__/
 /csrc/g2p_test
 /csrc/line_test
 /csrc/split_test
+/csrc/arduino_split_test
+/csrc/arduino_split_inc/
 /csrc/route_tool
 /csrc/dump_pcm_a32
 /csrc/dump_pcm_a8

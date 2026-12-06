@@ -779,7 +779,7 @@ uv run python scripts/k1/k0_verify_dict.py       # 使う辞書が D-042 の凍�
 uv run python scripts/export_c_weights.py --ckpt runs/v4/stage4.pt   # ⚠️ 配布中は v4
 make -C csrc all-test                            # golden / stream（held-out 24 文 × 3 レーン）/ fft /
                                                  #   int8 / int8-golden / int8-e2e / arena /
-                                                 #   g2p / pad / line / erf / range / qeos / split
+                                                 #   g2p / pad / line / erf / range / qeos / split / arduino-split
 make -C csrc prof                                # 段別プロファイラ + --expect-* ゲート（S1 / T1〜T3）
 make -C csrc kb-parity                           # 経路の 3 値判定がホストと一致するか（K-B）
 bash scripts/check_esp32_template.sh             # esp32/ 雛形をホストで検査（**12 節**。§10 = arena の余白 /
@@ -789,6 +789,7 @@ bash scripts/check_dict_integrity.sh             # **G34** 辞書の SHA-256 検
                                                  #   陽性対照: flash の dict を **1 ビット反転**すると
                                                  #   漢字経路だけが無効になり、**かな専用で起動が続く**
 make -C csrc split                               # 長文分割（D-070）の区切り規則と手順（G-SP1〜3。陽性対照つき）
+make -C csrc arduino-split                       # G-SP5 Arduino の SanoTTS.cpp が長文を辞書経路だけで区切るか
 bash scripts/check_split_qemu.sh                 # **G-SP4** 長文分割が漢字ファームで効いているか（M-151）。
                                                  #   ⚠️ **ESP-IDF + QEMU + 辞書 13.7 MB が要る**（CI では回らない）
 ```

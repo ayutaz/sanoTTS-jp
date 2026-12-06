@@ -114,6 +114,7 @@ public:
 private:
     /* 0 / SAAN_SPLIT_CB_TOO_LONG / 負値（csrc/split.h のコールバックの約束） */
     int  toIdsCode(const char* text, size_t nbytes, int32_t* nIds);
+    int  dictIdsCode(const char* text, size_t nbytes, int32_t* nIds);   /* 辞書経路だけ（区間用） */
     bool openStream(int32_t nIds);
     bool synthOne(int32_t nIds);   /* 1 区間ぶん合成して m_cb に流す */
     bool sayOne(int32_t nIds);     /* 1 区間ぶん合成して m_spk で鳴らす */

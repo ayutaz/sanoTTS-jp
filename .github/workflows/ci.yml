@@ -222,6 +222,9 @@ jobs:
       - name: 長文の区切り（G-SP1/G-SP2・陽性対照 naive。D-070）
         run: make -C csrc split
 
+      - name: Arduino の長文の経路（G-SP5。SanoTTS.cpp をホストでコンパイル。D-070）
+        run: make -C csrc arduino-split
+
       - name: 逆 FFT（naive DFT との突き合わせ）
         run: make -C csrc fft
 

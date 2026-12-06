@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # G-SP4: 長文分割（D-070）が ESP-IDF の漢字ファームで効いているか（QEMU）。
 #
-#   bash scripts/check_split_qemu.sh --baseline   # 変更前のファームで A / B の checksum を控える
 #   bash scripts/check_split_qemu.sh              # 判定
 #
 # ケース（1 回の QEMU 起動の中で `かな>` に順に打つ）:
@@ -12,16 +11,21 @@
 #   C  陽性対照: 2 文目だけ `、` で長く続く 3 文
 #                           → 「区間 2/3」が長すぎると出る / **`出力 PCM` が 1 つも出ない**（全か無か）
 #
+# ⚠️ **A / B の基準値は定数で持つ**（下の BASE_A / BASE_B）。かつては `--baseline` で「変更前のツリー」から
+#    採っていたが、**今のツリーで採ると新しいコード同士を比べて空虚に通る**（最終レビューの指摘）。
+#    値は変更前（main の f05d7ae）のファームで採ったもので、A は W8A8+PIE の錨（M-124）と同じ。
+#    ⚠️ **重み・辞書・コアを変えたら、この値ごと測り直すこと**（その変更の側の記録で）。
 # ⚠️ **ESP-IDF + QEMU + 辞書 13.7 MB が要る**ので CI では回らない（check_ci_coverage.py の EXCLUDED_SCRIPTS）。
 # ⚠️ **ビルドログを見ない。** 判定は QEMU の UART の出力だけで行う（check_dict_integrity.sh と同じ理由）。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-MODE="${1:-check}"
 OUT="$ROOT/reports/split_qemu"
 BUILD=build_split
 DICT="$ROOT/csrc/k1_dict.bin"
 DICT_SHA=f162c922074d76817298b34d8a8fd35f7d195f38540303485a76c956b5d84877   # v1.2.0 の k1-dict-438750.bin
+BASE_A=0x390bf4b2aef8f2ec   # 上限内の 1 文（M-151 §2 / W8A8+PIE の錨 = M-124）
+BASE_B=0x499f9ea0ed8406e0   # 上限内の 2 文（M-151 §2。変更前のファームで採った）
 QEMU="$HOME/.espressif/tools/qemu-xtensa/esp_develop_9.0.0_20240606/qemu/bin/qemu-system-xtensa"
 mkdir -p "$OUT"
 
@@ -100,24 +104,13 @@ chunk() {
 sums() { grep -ao 'FNV-1a 0x[0-9a-f]*' | sed 's/FNV-1a //'; }
 
 echo
-if [ "$MODE" = "--baseline" ]; then
-    echo "--- 2) 基準値を採る（A / B）---"
-    run_session "$A" "$B" || { ng "QEMU が最後まで行かなかった"; exit 1; }
-    a="$(chunk 1 | sums)"; b="$(chunk 2 | sums)"
-    [ -n "$a" ] && [ -n "$b" ] || { ng "checksum が出ていない（${LOG}）"; exit 1; }
-    printf 'A %s\nB %s\n' "$a" "$b" > "$OUT/baseline.txt"
-    ok "基準値を $OUT/baseline.txt に保存: A $a / B $b"
-    exit 0
-fi
-
-[ -f "$OUT/baseline.txt" ] || { echo "基準値が無い。先に --baseline を変更前のツリーで走らせること"; exit 2; }
 echo "--- 2) QEMU（A B D S1 S2 S3 C）---"
 run_session "$A" "$B" "$D" "$S1" "$S2" "$S3" "$C" || { ng "QEMU が最後まで行かなかった"; exit 1; }
 
 echo
 echo "--- 3) 判定 ---"
-base_a="$(awk '$1=="A"{print $2}' "$OUT/baseline.txt")"
-base_b="$(awk '$1=="B"{print $2}' "$OUT/baseline.txt")"
+base_a="$BASE_A"
+base_b="$BASE_B"
 for k in 1 2; do
     want="$base_a"; name=A; [ $k -eq 2 ] && { want="$base_b"; name=B; }
     got="$(chunk $k | sums)"

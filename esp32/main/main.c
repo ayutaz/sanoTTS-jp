@@ -288,11 +288,16 @@ typedef char saan_max_ids_check[(SAAN_MAX_IDS <= SAAN_G2P_IDS_CAP) ? 1 : -1];
 static int32_t g_last_n_ids;
 static char    g_last_text[SAAN_CONSOLE_LINE_MAX];
 /* D-070: 区切って喋るときの「つなぎ目」（前の区間の音が止まってから、次の区間が鳴り始めるまで）。
- * kanji_speak_cb が前の区間の synth_once の直後に時刻を入れ、synth_once が saan_audio_start で測る。
- * 0 なら測らない（上限内の入力・最後の区間の後）。
+ * **終わり = 前の区間の `saan_audio_stop()` が戻った時刻**（再生し切るまで待つ）、
+ * **始まり = 次の区間の `saan_audio_start()` を呼ぶ直前**。どちらも synth_once の中で取る。
+ * ⚠️ synth_once の外で取ると、stop の後に出すログ（pull ごとの行・要約）と LCD の描画が
+ *    無音なのに抜け落ち、I2S 版では start の中のプリロール流し込み（約 230 ms、もう鳴っている）が
+ *    余計に入る（最終レビューの指摘。UART 115200 の板で数百 ms ずれる）。
+ * g_gap_armed は kanji_speak_cb が 2 区間目以降でだけ立てる（上限内の入力・かな行では測らない）。
  * ⚠️ **ログは done: の後に出す**（定常ループの手前で UART を使うと最初のチャンクが遅れる）。
  * ⚠️ 実機の判定は ≤ 800 ms（D-049 の「鳴らし始めまで ≤ 0.8 s」と同じ基準）。QEMU の値は使えない */
-static int64_t g_gap_from_us;
+static int64_t g_prev_stop_us;   /* 直前の synth_once の saan_audio_stop() が戻った時刻 */
+static bool    g_gap_armed;      /* この synth_once でつなぎ目を測るか */
 
 /* 合成タスクのスタック。saan_irfft_1024 の 4 KB + 呼び出し段 + ログで、
  * IDF の小さい既定スタックでは足りない。**16 KB を明示する**。
@@ -486,10 +491,9 @@ static bool synth_once(const saan_weights *w, const int32_t *ids, int32_t n_ids)
              chunks, (double)t_first / 1000.0, t_ready_ms);
 #endif
 
+    if (g_gap_armed && g_prev_stop_us != 0)
+        gap_ms = (double)(esp_timer_get_time() - g_prev_stop_us) / 1000.0;
     if (!saan_audio_start()) { ok = false; goto done; }
-    gap_ms = g_gap_from_us != 0
-        ? (double)(esp_timer_get_time() - g_gap_from_us) / 1000.0 : -1.0;
-    g_gap_from_us = 0;
 
     /* --- 定常ループ（ストリーミングのみ。貯める方式では eos 済みで入らない）------ */
     while (!eos) {
@@ -518,6 +522,7 @@ static bool synth_once(const saan_weights *w, const int32_t *ids, int32_t n_ids)
 
 done:
     saan_audio_stop();
+    g_prev_stop_us = esp_timer_get_time();   /* 次の区間のつなぎ目の起点（ログより前に取る） */
     if (gap_ms >= 0.0)
         ESP_LOGI(TAG, "つなぎ目: 前の区間の終わりから %.0f ms で鳴らし始めた（D-070。目安 ≤ 800 ms）", gap_ms);
     {
@@ -698,9 +703,9 @@ static int kanji_speak_cb(void *ctx, int32_t index, int32_t n_spans) {
     saan_ui_show(NULL, g_last_text);
     if (n_spans > 1)
         ESP_LOGI(TAG, "区間 %d/%d を喋る（ids %d 個）", (int)index + 1, (int)n_spans, (int)c->n_ids);
+    g_gap_armed = (index > 0);   /* 2 区間目以降だけ、前の区間の終わりからを測る */
     const bool ok = synth_once(c->w, g_ids, c->n_ids);
-    /* 次の区間があれば、ここから「つなぎ目」を測る */
-    g_gap_from_us = (ok && index + 1 < n_spans) ? esp_timer_get_time() : 0;
+    g_gap_armed = false;
     return ok ? 0 : -1;
 }
 
@@ -721,7 +726,7 @@ static bool speak_kanji(const saan_weights *w, const char *text, size_t nbytes) 
         ESP_LOGE(TAG, "辞書が開けていない。漢字モードは使えない");
         return false;
     }
-    g_gap_from_us = 0;   /* 前の発話の失敗で残った計測を持ち越さない */
+    g_gap_armed = false;   /* 前の発話の失敗で残った計測を持ち越さない */
     kanji_split_ctx c = {w, text, nbytes, 0};
     saan_split_result r;
     const saan_split_status s = saan_split_say(text, nbytes, SAAN_MAX_IDS,
@@ -754,7 +759,10 @@ static bool speak_kanji(const saan_weights *w, const char *text, size_t nbytes) 
         break;
     }
     case SAAN_SPLIT_ERR_SPANS:
-        ESP_LOGE(TAG, "区間が %d を超える。**喋らない**（入力を分けること）", (int)SAAN_SPLIT_MAX_SPANS);
+        if (r.n_spans == 0)
+            ESP_LOGE(TAG, "長すぎるが、読める中身が無い（記号と空白だけ）。**喋らない**");
+        else
+            ESP_LOGE(TAG, "区間が %d を超える。**喋らない**（入力を分けること）", (int)SAAN_SPLIT_MAX_SPANS);
         break;
     case SAAN_SPLIT_ERR_SPEAK:
         ESP_LOGE(TAG, "区間 %d/%d の合成が失敗した", (int)r.bad_index + 1, (int)r.n_spans);
